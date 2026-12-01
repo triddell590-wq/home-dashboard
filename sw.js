@@ -44,6 +44,8 @@ var FILES = [
   "./js/calendar/events.js",
   "./js/calendar/text.js",
   "./js/calendar/digest.js",
+  "./js/email/summary.js",
+  "./js/email/status.js",
   "./js/calendar/push.js",
   "./js/weather/text.js",
   "./js/weather/summary.js",

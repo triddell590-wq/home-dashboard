@@ -41,6 +41,7 @@ import "./trading-market.test.js";
 import "./trading-text.test.js";
 import "./trading-cards.test.js";
 import "./trading-live.test.js";
+import "./email-summary.test.js";
 
 const result = await run();
 for (const f of result.failures) console.log(`FAIL ${f.name}\n      ${f.error}`);
