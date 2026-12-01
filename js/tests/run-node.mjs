@@ -28,6 +28,8 @@ import "./calendar-events.test.js";
 import "./apps-script-recur.test.js";
 import "./apps-script-mirror.test.js";
 import "./apps-script-email.test.js";
+import "./apps-script-firestore.test.js";
+import "./apps-script-timer.test.js";
 import "./calendar-text.test.js";
 import "./calendar-digest.test.js";
 import "./calendar-push.test.js";
