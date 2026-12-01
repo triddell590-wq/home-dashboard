@@ -50,8 +50,14 @@ const flat = rulesText.replace(/\/\/.*$/gm, '');
 const matchPaths = (text) => [...text.matchAll(/match\s+(\/(?:[^\s{]|\{[^}]*\})*)\s*\{/g)].map((m) => m[1]);
 const blanketPaths = (text) => matchPaths(text).filter((p) => /=\*\*\}/.test(p) && !/^\/users\/\{uid\}\/\{coll\}\/\{\w+=\*\*\}$/.test(p));
 await check('rules: the trading collections are locked against writes', () => {
-  assert.match(flat, /allow\s+write\s*:\s*if\s+owner\(uid\)\s*&&\s*!\s*\(\s*coll\s+in\s*\[\s*'trading'\s*,\s*'tradingTickers'\s*,\s*'tradingPicks'\s*\]\s*\)\s*;/);
+  assert.match(flat, /allow\s+write\s*:\s*if\s+owner\(uid\)\s*&&\s*!\s*\(\s*coll\s+in\s*\[\s*'trading'\s*,\s*'tradingTickers'\s*,\s*'tradingPicks'\s*,\s*'email'\s*,\s*'google'\s*\]\s*\)\s*;/);
   assert.match(flat, /allow\s+read\s*:\s*if\s+owner\(uid\)\s*;/);
+});
+await check('rules: emailDismissed is not in the write guard, so the owner can write it', () => {
+  const guard = flat.match(/coll\s+in\s*\[([^\]]*)\]/)[1];
+  assert.doesNotMatch(guard, /emailDismissed/);
+  assert.match(guard, /'email'/);
+  assert.match(guard, /'google'/);
 });
 await check('rules: the user document itself stays read/write for the owner', () => {
   assert.match(flat, /match\s+\/users\/\{uid\}\s*\{\s*allow\s+read\s*,\s*write\s*:\s*if\s+owner\(uid\)\s*;\s*\}/);

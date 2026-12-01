@@ -9,10 +9,12 @@ service cloud.firestore {
     match /users/{uid} { allow read, write: if owner(uid); }
 
     // Everything under the owner is read/write, except the trading results, which only the engine's
-    // Admin SDK writes (the Admin SDK ignores these rules). The page may read them, never write them.
+    // Admin SDK writes, and email and google, which the Apps Script writes through the REST API as the
+    // owner's Google account (IAM rights that ignore these rules). The page may read them, never write them.
+    // emailDismissed is not listed, so it stays ordinary owner read/write.
     match /users/{uid}/{coll}/{document=**} {
       allow read: if owner(uid);
-      allow write: if owner(uid) && !(coll in ['trading', 'tradingTickers', 'tradingPicks']);
+      allow write: if owner(uid) && !(coll in ['trading', 'tradingTickers', 'tradingPicks', 'email', 'google']);
     }
   }
 }
