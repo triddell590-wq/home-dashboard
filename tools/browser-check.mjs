@@ -13,6 +13,8 @@
 // The trading tabs (Trading, Research, Strategy lab) are seeded from js/tests/fixtures/trading/ with today's New York date:
 // Research is driven by typing AAPL and tapping the suggestion (the six-month chart must draw), a ticker the model does not
 // follow must say so, and the fixture's 80-character unbroken ranking row must not widen Trading.
+// The Email tab is seeded with a summary (an 80-character unbroken subject among it); "Add to calendar" must open the Calendar with the
+// Add box filled in. Settings must show the Google card.
 // Set PAGES=trading,lab to check only some pages. Exits 1 on any console error, horizontal scroll or failed check. Set CHROME to use another browser binary.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync, readdirSync, readFileSync } from "node:fs";
@@ -178,6 +180,22 @@ function tradingDocs() {
   return docs;
 }
 
+/** The Email summary (two to reply to, one unread, one date spotted) and a Google status, dated from now. */
+function emailDocs() {
+  const now = new Date();
+  const ago = (days) => new Date(now.getTime() - days * 86400e3).toISOString();
+  const item = (id, subject, date, over = {}) => ({ id, threadId: "t" + id, fromName: "Sam", fromAddress: "sam@example.com", subject, snippet: "Hello there", date, link: "https://mail.google.com/mail/u/0/#all/t" + id, ...over });
+  return {
+    "email/summary": {
+      updatedAt: now.toISOString(),
+      needsReply: [item("r1", "W".repeat(80), ago(5), { fromName: "" }), item("r2", "Quick question", ago(0))],
+      importantUnread: [item("u1", "Your invoice", ago(1))],
+      datesSpotted: [item("d1", "Dentist tomorrow 2pm", now.toISOString())],
+    },
+    "google/status": { mirror: { ok: true, at: now.toISOString() } },
+  };
+}
+
 // Seeds through the page's own data module (the same instance the app uses).
 async function seed() {
   const today = londonToday();
@@ -194,23 +212,25 @@ async function seed() {
     await d.set("events/c3", ev("Car tax", "deadline", "${daysAgo(today, 2)}", null));
     await d.set("events/c4", ev("${"W".repeat(80)}", "appointment", "${daysAgo(today, -1)}", null));
     for (const [path, doc] of Object.entries(${JSON.stringify(tradingDocs())})) await d.set(path, doc);
+    for (const [path, doc] of Object.entries(${JSON.stringify(emailDocs())})) await d.set(path, doc);
     await d.set("settings/weather", { place: { name: "Hexham", county: "Northumberland", nation: "England", lat: 54.97, lon: -2.1, region: "ne" } });
     return true;
   })`);
 }
 const ready = {
   calendar: [`(document.querySelector("#page h1") || {}).textContent === "Calendar" && document.querySelector("#page").textContent.includes("Coming up") && document.querySelector("#page").textContent.includes("${"W".repeat(80)}")`, "Calendar content"],
-  settings: [`document.querySelector("#page").textContent.includes("Reminders aren't set up yet")`, "the Reminders card"],
+  settings: [`document.querySelector("#page").textContent.includes("Reminders aren't set up yet") && !!document.querySelector('[data-card="google"]')`, "the Reminders card"],
   lessons: [`(document.querySelector("#page h1") || {}).textContent === "Lessons" && !!document.querySelector(".lz-section")`, "Lessons content"],
   trading: [`(document.querySelector("#page h1") || {}).textContent === "Trading" && !!document.querySelector('[data-card="trading_ranking"] tbody tr') && document.querySelector("#page").textContent.includes("${"Q".repeat(80)}") && !!document.querySelector(".card.pick")`, "Trading content"],
   research: [`(document.querySelector("#page h1") || {}).textContent === "Research" && location.hash === "#/research/AAPL" && !!document.querySelector('[data-card="r_news"]') && !!document.querySelector(".chart-box canvas")`, "the AAPL research page and its chart"],
   lab: [`(document.querySelector("#page h1") || {}).textContent === "Strategy lab" && !!document.querySelector('[data-card="lab_unlock"] .checklist') && !!document.querySelector('[data-card="lab_trader"] table')`, "Strategy lab content"],
+  email: [`(document.querySelector("#page h1") || {}).textContent === "Email" && document.querySelector("#page").textContent.includes("Needs a reply") && !!document.querySelector('[data-card="email_spotted"] button')`, "Email content"],
   weather: [`(document.querySelector("#page h1") || {}).textContent === "Weather" && (!!document.querySelector(".wx-strip") || document.querySelector("#page").textContent.includes("No forecast available"))`, "Weather content"],
 };
 
 const sizes = [["phone", 375, 812, true], ["desktop", 1280, 800, false]];
 const themes = ["midnight", "daylight"];
-const pages = (process.env.PAGES ? process.env.PAGES.split(",") : ["overview", "calendar", "trading", "research", "lab", "lessons", "weather", "settings"]);
+const pages = (process.env.PAGES ? process.env.PAGES.split(",") : ["overview", "calendar", "trading", "research", "lab", "lessons", "weather", "email", "settings"]);
 const root = base.replace(/\/+$/, "");
 const results = [];
 let scriptId = null;
@@ -277,6 +297,10 @@ for (const theme of themes) {
           await waitFor(`document.querySelector("#page").textContent.includes("The model doesn't follow this stock")`, `the not-followed message for ${odd}`);
           if (await scrollWidth() > width) problems.push(`the not-followed page for ${odd} widens the page`);
         }
+      }
+      if (name === "email") {
+        await evaluate(`[...document.querySelectorAll('[data-card="email_spotted"] button')].find((b) => b.textContent === "Add to calendar").click()`);
+        await waitFor(`location.hash.startsWith("#/calendar") && !!document.querySelector(".cal-box") && document.querySelector(".cal-box").value === "Dentist tomorrow 2pm"`, "Add to calendar opening the Calendar with the text");
       }
       if (name === "overview") {
         const sw = await longNameWidth();

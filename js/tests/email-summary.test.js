@@ -111,6 +111,19 @@ test("googleStatusLines: a recent ok run, a stale run, a failure, no token", () 
   eq(failed.bad, true);
   const noTok = "No GitHub token yet — the trading timer is off";
   const t = line(googleStatusLines({ timer: { ok: false, message: noTok, at: at(5) } }, NOW), "timer");
-  eq(t.text, noTok);
-  eq(t.bad, true);
+  eq(t.text, "Not set up yet (optional) — see SETUP.md");
+  eq(t.bad, false);
+  const other = line(googleStatusLines({ timer: { ok: false, message: "GitHub said 401", at: at(5) } }, NOW), "timer");
+  eq(other.text, "Failed — GitHub said 401");
+  eq(other.bad, true);
+  eq(line(googleStatusLines({ timer: { ok: false, at: at(5) } }, NOW), "timer").text, "Failed");
+});
+
+test("googleStatusLines words times by London, whatever the device zone", () => {
+  const summer = new Date("2026-07-01T08:30:00Z");
+  const l = line(googleStatusLines({ mirror: { ok: true, at: "2026-07-01T08:05:00Z" } }, summer), "mirror");
+  eq(l.text, "Ran today at 09:05");
+  const late = new Date("2026-07-01T23:10:00Z");       // 00:10 on 2 July in London
+  const y = line(googleStatusLines({ mirror: { ok: true, at: "2026-07-01T23:05:00Z" } }, late), "mirror");
+  eq(y.text, "Ran today at 00:05");
 });

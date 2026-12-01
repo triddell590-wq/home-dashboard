@@ -39,6 +39,7 @@
     import "./js/tests/calendar-push.test.js";
     import "./js/tests/trading-load.test.js";
     import "./js/tests/email-summary.test.js";
+    import "./js/tests/email-view.test.js";
 
     const result = await run();
     const lines = result.failures.map((f) => `FAIL ${f.name}\n      ${f.error}`);

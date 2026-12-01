@@ -17,6 +17,7 @@ import { buildTabbar } from "./core/tabbar.js";
 import { applySavedTheme, currentTheme, toggleTheme } from "./core/theme.js";
 import { applyUpdate, checkWhenVisible, shouldRegisterWorker, watchForUpdate } from "./core/update.js";
 import * as calendar from "./views/calendar.js";
+import * as email from "./views/email.js";
 import * as lessons from "./views/lessons.js";
 import * as overview from "./views/overview.js";
 import * as settings from "./views/settings.js";
@@ -37,6 +38,7 @@ const ICONS = {
   lab: '<path d="M9 3h6"/><path d="M10 3v6L5 19a1.5 1.5 0 0 0 1.3 2h11.4a1.5 1.5 0 0 0 1.3-2L14 9V3"/><path d="M7.5 15h9"/>',
   lessons: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
   weather: WEATHER_ICONS.cloud,
+  email: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
   moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
@@ -55,10 +57,11 @@ const $ = (id) => document.getElementById(id);
 const rail = document.querySelector(".rail");
 const page = $("page");
 
-for (const view of [overview, calendar, trading, research, lab, weather, lessons, settings]) registerTab(view.tab);
+for (const view of [overview, calendar, trading, research, lab, weather, email, lessons, settings]) registerTab(view.tab);
 calendar.registerCalendar({ registerCard, registerDayPart, registerSettingsCard });
 lessons.registerLessons({ registerCard, registerDayPart, registerSettingsCard });
 weather.registerWeather({ registerCard, registerDayPart, registerSettingsCard });
+email.registerEmail({ registerCard, registerSettingsCard });
 registerTrading({ registerCard, registerDayPart, registerSettingsCard });
 
 function buildRail() {
