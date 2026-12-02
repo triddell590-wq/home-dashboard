@@ -12,18 +12,30 @@ var GB_QUERIES = [
 ];
 var GB_HEADERS = ["From", "Subject", "List-Unsubscribe", "Precedence"];
 
-// One-time: makes the calendar and the three timers, then runs each job once.
+var GB_BUDGET_MS = 300000;   // a mirror run stops after 5 minutes; Apps Script's own limit is 6
+var GB_PAUSE_MS = 200;       // between calendar writes, so Google's "too many changes" limit is not hit
+var GB_LOCK_MS = 5000;       // how long a job waits for another to finish before skipping its run
+var GB_FIRST_RUN = "Set up. The first run is within 15 minutes.";
+
+function gbNow() { return Date.now(); }
+
+// One-time: reuses or makes the calendar and makes the three timers. The timers do the first runs, so this
+// never hits a time limit.
 function setup() {
-  var found = CalendarApp.getCalendarsByName(GB_CALENDAR);
-  var cal = found.length ? found[0] : CalendarApp.createCalendar(GB_CALENDAR, { timeZone: GB_ZONE });
-  PropertiesService.getScriptProperties().setProperty("CALENDAR_ID", cal.getId());
+  var props = PropertiesService.getScriptProperties();
+  var saved = props.getProperty("CALENDAR_ID");
+  var cal = saved ? CalendarApp.getCalendarById(saved) : null;
+  if (!cal) {
+    var found = CalendarApp.getCalendarsByName(GB_CALENDAR);
+    cal = found.length ? found[0] : CalendarApp.createCalendar(GB_CALENDAR, { timeZone: GB_ZONE });
+  }
+  props.setProperty("CALENDAR_ID", cal.getId());
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger("runMirror").timeBased().everyMinutes(15).create();
   ScriptApp.newTrigger("runEmail").timeBased().everyMinutes(30).create();
   ScriptApp.newTrigger("runTimer").timeBased().everyMinutes(10).create();
-  runMirror();
-  runEmail();
-  runTimer();
+  var now = new Date();
+  ["mirror", "email", "timer"].forEach(function (job) { gbRun(job, now, function () { return { ok: true, message: GB_FIRST_RUN }; }); });
 }
 
 function runMirror() { mirrorAt(new Date()); }
@@ -69,11 +81,18 @@ function writeStatus(job, fields) {
 }
 
 // Runs one job, turns a thrown error into a failed status, and always writes the status.
+// One job at a time: under the script lock, or skipped with a note when another run still holds it.
 function gbRun(job, now, work) {
-  var fields;
-  try { fields = work(); } catch (e) { fields = { ok: false, message: String(e && e.message ? e.message : e).slice(0, 240) }; }
-  fields.at = now.toISOString();
-  try { writeStatus(job, fields); } catch (e2) { Logger.log("Could not write the " + job + " status: " + e2); }
+  var lock = LockService.getScriptLock();
+  var fields, held = lock.tryLock(GB_LOCK_MS);
+  try {
+    if (!held) fields = { ok: true, message: "Skipped: another run was still going" };
+    else { try { fields = work(); } catch (e) { fields = { ok: false, message: String(e && e.message ? e.message : e).slice(0, 240) }; } }
+    fields.at = now.toISOString();
+    try { writeStatus(job, fields); } catch (e2) { Logger.log("Could not write the " + job + " status: " + e2); }
+  } finally {
+    if (held) lock.releaseLock();
+  }
   return fields;
 }
 
@@ -108,26 +127,40 @@ function mirrorAt(now) {
     var events = cleanEvents(fsList("events"));
     var existing = cal.getEvents(londonDate(today, "00:00"), londonDate(rcAddDays(today, MIRROR_DAYS), "00:00")).map(gbGoogleEvent);
     var plan = planMirror(desiredEvents(events, today), existing);
+    var t0 = gbNow(), writes = 0, cut = false, n = { created: 0, updated: 0, removed: 0 };
+    // True when there is time for one more calendar write; pauses between writes and stops short of the limit.
+    function room() {
+      if (cut) return false;
+      if (gbNow() - t0 > GB_BUDGET_MS) { cut = true; return false; }
+      if (writes++) Utilities.sleep(GB_PAUSE_MS);
+      return true;
+    }
     plan.remove.forEach(function (eid) {
+      if (!room()) return;
       var ev = cal.getEventById(eid);
-      if (ev && tagOf(ev.getDescription())) ev.deleteEvent();     // ours only
+      if (ev && tagOf(ev.getDescription())) { ev.deleteEvent(); n.removed++; }     // ours only
     });
     plan.update.forEach(function (u) {
+      if (!room()) return;
       var ev = cal.getEventById(u.id), t = gbTimes(u.want);
       if (!ev || !tagOf(ev.getDescription())) return;
       ev.setTitle(u.want.title);
       ev.setTime(t.start, t.end);
       ev.setDescription(u.want.description);
       gbSetAlerts(ev, u.want.alerts);
+      n.updated++;
     });
     plan.create.forEach(function (d) {
+      if (!room()) return;
       var t = gbTimes(d);
       var ev = cal.createEvent(d.title, t.start, t.end, { description: d.description });
       gbSetAlerts(ev, d.alerts);
+      n.created++;
     });
+    var pending = plan.pending || cut;
     return {
-      ok: true, created: plan.create.length, updated: plan.update.length, removed: plan.remove.length, pending: plan.pending,
-      message: plan.create.length + " added, " + plan.update.length + " changed, " + plan.remove.length + " removed" + (plan.pending ? " (more to do)" : ""),
+      ok: true, created: n.created, updated: n.updated, removed: n.removed, pending: pending,
+      message: n.created + " added, " + n.updated + " changed, " + n.removed + " removed" + (pending ? " (more to do)" : ""),
     };
   });
 }
@@ -142,7 +175,7 @@ function emailAt(now) {
       (res.threads || []).forEach(function (t) { if (!seen[t.id]) { seen[t.id] = true; ids.push(t.id); } });
     });
     var threads = ids.map(function (tid) { return Gmail.Users.Threads.get("me", tid, { format: "metadata", metadataHeaders: GB_HEADERS }); });
-    var summary = summariseEmail(threads, now.getTime());
+    var summary = summariseEmail(threads, now.getTime(), Session.getEffectiveUser().getEmail());
     var doc = { updatedAt: now.toISOString() };
     Object.keys(summary).forEach(function (k) { doc[k] = summary[k]; });
     fsPatch("email/summary", doc);

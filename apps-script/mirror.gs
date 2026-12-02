@@ -7,7 +7,7 @@ var ALERT_AT = "07:00";      // the daily alert time
 var EARLY_ALERT_MIN = 30;    // alert this many minutes before an event that starts before 07:00
 var TIMED_MIN = 60;          // length of a timed event
 var SHORT_MIN = 15;          // length of an all-day item and of a deadline
-var DEADLINE_WARN_MIN = 4320; // 3 days before the deadline's 07:00
+var DEADLINE_WARN_MIN = 4320; // 3 days before the deadline's 07:00 (the base; clock changes adjust it)
 var MAX_CHANGES = 100;       // most Google Calendar changes in one run
 
 function mirrorTag(eventId, date) { return "[home-dashboard " + eventId + " " + date + "]"; }
@@ -17,6 +17,21 @@ function tagOf(description) {
   if (typeof description !== "string") return null;
   var m = /\[home-dashboard (\S+) (\d{4}-\d{2}-\d{2})\]/.exec(description);
   return m ? m[1] + "/" + m[2] : null;
+}
+
+// Is this London day on summer time? The UK changes at 01:00 UTC on the last Sunday of March and of October,
+// so a whole day is one or the other at 07:00.
+function mirrorLastSunday(year, month) {
+  var last = new Date(Date.UTC(year, month + 1, 0));
+  return Date.UTC(year, month, last.getUTCDate() - last.getUTCDay());
+}
+function mirrorIsBst(day) {
+  var p = day.split("-"), t = Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  return t >= mirrorLastSunday(Number(p[0]), 2) && t < mirrorLastSunday(Number(p[0]), 9);
+}
+// Minutes from 07:00 London three days before the deadline to 07:00 London on its day.
+function deadlineWarnMinutes(date) {
+  return DEADLINE_WARN_MIN + ((mirrorIsBst(rcAddDays(date, -3)) ? 60 : 0) - (mirrorIsBst(date) ? 60 : 0));
 }
 
 function mirrorToMin(t) { var p = t.split(":"); return Number(p[0]) * 60 + Number(p[1]); }
@@ -40,7 +55,7 @@ function desiredEvents(events, today) {
       date: o.date,
       start: timed ? o.time : ALERT_AT,
       minutes: timed ? TIMED_MIN : SHORT_MIN,
-      alerts: deadline ? [DEADLINE_WARN_MIN, 0] : [timed ? alertMinutes(o.time) : 0],
+      alerts: deadline ? [deadlineWarnMinutes(o.date), 0] : [timed ? alertMinutes(o.time) : 0],
       description: "Added by your Home Dashboard — change it there.\n" + mirrorTag(o.eventId, o.date),
     });
   });

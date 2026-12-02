@@ -55,13 +55,21 @@ function needsReply(thread, nowMs) {
   return !isBulk(last);
 }
 
-function emailItem(msg) {
+// The link opens the right inbox when several Google accounts are signed in; no account, no authuser.
+function emailLink(account, threadId) {
+  return "https://mail.google.com/mail/" + (account ? "?authuser=" + encodeURIComponent(account) : "") + "#all/" + threadId;
+}
+
+// null when the message has no usable date: the caller skips that one message.
+function emailItem(msg, account) {
+  var when = new Date(Number(msg.internalDate));
+  if (isNaN(when.getTime())) return null;
   var from = parseFrom(emHeader(msg, "From"));
   return {
     id: msg.id, threadId: msg.threadId, fromName: from.name, fromAddress: from.address,
     subject: emHeader(msg, "Subject"), snippet: decodeEntities(msg.snippet).slice(0, SNIPPET_MAX),
-    date: new Date(Number(msg.internalDate)).toISOString(),
-    link: "https://mail.google.com/mail/u/0/#all/" + msg.threadId,
+    date: when.toISOString(),
+    link: emailLink(account, msg.threadId),
   };
 }
 
@@ -69,23 +77,24 @@ function emNewestFirst(items) {
   return items.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).slice(0, EMAIL_MAX);
 }
 
-function summariseEmail(threads, nowMs) {
+function summariseEmail(threads, nowMs, account) {
   var seen = {}, reply = [], unread = [], dates = [];
   (threads || []).forEach(function (t) {
     if (!t || seen[t.id]) return;
     seen[t.id] = true;
     var msgs = emLive(t), last = msgs[msgs.length - 1];
     if (!last) return;
-    if (needsReply(t, nowMs)) reply.push(emailItem(last));
+    var item;
+    if (needsReply(t, nowMs) && (item = emailItem(last, account))) reply.push(item);
     if (emHas(last, "INBOX") && emHas(last, "IMPORTANT")) {
       var fresh = msgs.filter(function (m) { return emHas(m, "UNREAD"); });
-      if (fresh.length) unread.push(emailItem(fresh[fresh.length - 1]));
+      if (fresh.length && (item = emailItem(fresh[fresh.length - 1], account))) unread.push(item);
     }
     var hinted = msgs.filter(function (m) {
       return !emHas(m, "SENT") && !isBulk(m) && nowMs - Number(m.internalDate) <= EMAIL_DAYS * 864e5
         && DATE_HINT_RE.test(emHeader(m, "Subject") + " " + decodeEntities(m.snippet));
     });
-    if (hinted.length) dates.push(emailItem(hinted[hinted.length - 1]));
+    if (hinted.length && (item = emailItem(hinted[hinted.length - 1], account))) dates.push(item);
   });
   return { needsReply: emNewestFirst(reply), importantUnread: emNewestFirst(unread), datesSpotted: emNewestFirst(dates) };
 }

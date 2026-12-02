@@ -158,16 +158,83 @@ test("a 500 from GitHub is retried on the next tick", () => {
   eq(fk.state.props.TIMER_LAST, "2026-12-01 06:10");
 });
 
-test("setup: makes the calendar, replaces triggers, runs each job once", () => {
-  const fk = load({ firestoreDocs: { events: [] } });
+test("setup: makes the calendar and the triggers, writes a first-run status, and runs nothing itself", () => {
+  const fk = load({ firestoreDocs: { events: [dentist] }, gmailThreads: [] });
   fk.rec.triggers.push({ fn: "old", every: 1 });
   fk.gs("setup")();
   eq(fk.rec.calendarsCreated, [{ name: "Home Dashboard", opts: { timeZone: "Europe/London" } }]);
   eq(fk.state.props.CALENDAR_ID, "cal-1");
   eq(fk.rec.triggers.map((t) => [t.fn, t.every]), [["runMirror", 15], ["runEmail", 30], ["runTimer", 10]]);
-  eq(["mirror", "email", "timer"].map((k) => statusOf(fk, k) !== undefined), [true, true, true]);
+  eq([fk.rec.created.length, fk.rec.gmail.length, fk.rec.github.length], [0, 0, 0]);
+  for (const k of ["mirror", "email", "timer"]) {
+    const s = statusOf(fk, k);
+    eq([s.ok, s.message], [true, "Set up. The first run is within 15 minutes."]);
+  }
   fk.gs("setup")();
   eq(fk.rec.calendarsCreated.length, 1);
+});
+
+test("setup: reuses the saved calendar when it still exists, and creates one only when it does not", () => {
+  const kept = load({ props: { CALENDAR_ID: "cal-1" } });
+  kept.gs("setup")();
+  eq([kept.rec.calendarsCreated.length, kept.state.props.CALENDAR_ID], [0, "cal-1"]);
+  const gone = load({ props: { CALENDAR_ID: "deleted-cal" } });
+  gone.gs("setup")();
+  eq([gone.rec.calendarsCreated.length, gone.state.props.CALENDAR_ID], [1, "cal-1"]);
+});
+
+test("mirror: pauses between calendar writes", () => {
+  const fk = load({ firestoreDocs: { events: [dentist] }, props: { CALENDAR_ID: "cal-1" } });
+  fk.gs("mirrorAt")(NOW);
+  eq(fk.rec.created.length, 9);
+  eq(fk.rec.sleeps, Array(8).fill(200));
+});
+
+test("mirror: stops cleanly when the time budget is used up and leaves the rest for the next run", () => {
+  const fk = load({ firestoreDocs: { events: [dentist] }, props: { CALENDAR_ID: "cal-1" } });
+  fk.gs("var clock = 0; gbNow = function () { clock += 100000; return clock; }; GB_BUDGET_MS = 250000;");
+  fk.gs("mirrorAt")(NOW);
+  ok(fk.rec.created.length > 0 && fk.rec.created.length < 9, "stopped part way: " + fk.rec.created.length);
+  const s = statusOf(fk, "mirror");
+  eq([s.ok, s.pending, s.created], [true, true, fk.rec.created.length]);
+  ok(s.message.includes("more to do"), s.message);
+  fk.gs("clock = 0; GB_BUDGET_MS = 1e9;");
+  fk.gs("mirrorAt")(NOW);
+  eq(fk.rec.created.length, 9);
+});
+
+test("jobs take the script lock, release it, and skip with a note when it is busy", () => {
+  const fk = load({ firestoreDocs: { events: [dentist] }, props: { CALENDAR_ID: "cal-1" }, gmailThreads: [] });
+  fk.gs("emailAt")(NOW);
+  eq([fk.rec.lockTries.length, fk.rec.lockReleased], [1, 1]);
+  ok(fk.rec.lockTries[0] >= 1000 && fk.rec.lockTries[0] <= 10000, "waits a few seconds");
+  fk.state.locked = true;
+  const before = fk.rec.gmail.length;
+  fk.gs("emailAt")(NOW);
+  eq(fk.rec.gmail.length, before);
+  fk.gs("mirrorAt")(NOW);
+  eq(fk.rec.created.length, 0);
+  const s = statusOf(fk, "mirror");
+  eq([s.ok, s.message], [true, "Skipped: another run was still going"]);
+  fk.gs("timerAt")(NOW);
+  eq(fk.rec.github.length, 0);
+  eq(fk.rec.lockReleased, 1);   // a skipped run holds nothing to release
+});
+
+test("a failing job still releases the lock", () => {
+  const fk = load({ props: { CALENDAR_ID: "cal-1" } });
+  fk.state.failGet = 403;
+  fk.gs("mirrorAt")(NOW);
+  eq([fk.rec.lockTries.length, fk.rec.lockReleased], [1, 1]);
+});
+
+test("email links name the running account, read at run time", () => {
+  const t = { id: "t1", messages: [{ id: "m1", threadId: "t1", labelIds: ["INBOX", "CATEGORY_PERSONAL"], snippet: "Hi", internalDate: String(NOW.getTime() - 3600e3), payload: { headers: [{ name: "From", value: "Jo <jo@example.com>" }, { name: "Subject", value: "Hello" }] } }] };
+  const fk = load({ gmailThreads: [t], props: { CALENDAR_ID: "cal-1" } });
+  fk.gs("emailAt")(NOW);
+  const p = fk.rec.patches.filter((x) => x.url.includes("email/summary")).pop();
+  const link = p.body.fields.needsReply.arrayValue.values[0].mapValue.fields.link.stringValue;
+  eq(link, "https://mail.google.com/mail/?authuser=tom%40example.com#all/t1");
 });
 
 test("appsscript.json lists exactly the planned scopes, Gmail v1 and Europe/London", () => {

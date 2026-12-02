@@ -64,8 +64,8 @@ function fakeEvent(cal, e) {
 }
 
 export function makeFakes({ firestoreDocs = {}, gmailThreads = [], props = {}, calendarEvents = [] } = {}) {
-  const rec = { fetches: [], patches: [], created: [], updated: [], removed: [], gmail: [], triggers: [], github: [], calendarsCreated: [] };
-  const state = { failGet: 0, failPatch: 0, github: [204], pageSize: 0, props: { ...props } };
+  const rec = { fetches: [], patches: [], created: [], updated: [], removed: [], gmail: [], triggers: [], github: [], calendarsCreated: [], sleeps: [], lockTries: [], lockReleased: 0 };
+  const state = { locked: false, failGet: 0, failPatch: 0, github: [204], pageSize: 0, props: { ...props } };
 
   const cal = { events: [], rec, getId: () => "cal-1" };
   cal.events = calendarEvents.map((e) => fakeEvent(cal, { ...e }));
@@ -131,8 +131,14 @@ export function makeFakes({ firestoreDocs = {}, gmailThreads = [], props = {}, c
     }),
   });
   const PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => (k in state.props ? state.props[k] : null), setProperty: (k, v) => { state.props[k] = v; } }) };
-  const Session = strict("Session", {});
+  const Session = strict("Session", { getEffectiveUser: () => ({ getEmail: () => "tom@example.com" }) });
+  const LockService = strict("LockService", {
+    getScriptLock: () => ({
+      tryLock(ms) { rec.lockTries.push(ms); return !state.locked; },
+      releaseLock() { rec.lockReleased++; },
+    }),
+  });
   const Logger = { log: () => {} };
 
-  return { globals: { UrlFetchApp, ScriptApp, CalendarApp, Gmail, PropertiesService, Session, Logger, Utilities }, rec, state, cal };
+  return { globals: { UrlFetchApp, ScriptApp, CalendarApp, Gmail, PropertiesService, Session, LockService, Logger, Utilities: { ...Utilities, sleep: (ms) => { rec.sleeps.push(ms); } } }, rec, state, cal };
 }

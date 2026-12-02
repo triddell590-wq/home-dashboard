@@ -1,5 +1,6 @@
 import { test, eq, ok } from "./harness.js";
-import { tab, registerEmail, waitedText, dismissItem, rowSender } from "../views/email.js";
+import { tab, registerEmail, waitedText, dismissItem, rowSender, mountGoogleCard } from "../views/email.js";
+import { useData, startData } from "../core/data.js";
 import { addPrefill } from "../views/calendar.js";
 
 const read = async (path) => {
@@ -51,4 +52,25 @@ test("email.js places text only with textContent and uses London wording", async
   const src = await read("../views/email.js");
   ok(!/innerHTML/.test(src) && !/html\s*:/.test(src));
   ok(!/from "..\/core\/dom.js"[^;]*\b(relativeDay|localTime)\b/.test(src.replace(/\n/g, " ")), "uses dom.js clock helpers");
+});
+
+test("the Google card survives a watch callback that fires at once after the card is gone", () => {
+  const saved = { Node: globalThis.Node, document: globalThis.document, setInterval: globalThis.setInterval };
+  class N { constructor() { this.style = {}; } append() {} setAttribute() {} addEventListener() {} replaceChildren() {} }
+  if (typeof document === "undefined") {
+    globalThis.Node = N;
+    globalThis.document = { createElement: () => new N(), createTextNode: () => new N() };
+    globalThis.setInterval = () => 0;
+  }
+  let stops = 0;
+  useData({ watch: (path, cb) => { cb(null); return () => { stops++; }; } });
+  try {
+    startData("u");
+    mountGoogleCard(new N(), () => false);
+    eq(stops, 1);
+  } finally {
+    useData(null);
+    Object.assign(globalThis, saved);
+    if (saved.document === undefined) { delete globalThis.document; delete globalThis.Node; }
+  }
 });

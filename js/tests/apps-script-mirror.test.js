@@ -17,6 +17,15 @@ test("alertMinutes: minutes from 07:00, or 30 before an early start", () => {
   eq(["14:00", "07:00", "06:30", "00:15", "23:59", null].map((t) => call("alertMinutes", t)), [420, 0, 30, 30, 1019, 0]);
 });
 
+test("a deadline's 3-day alert is 07:00 London three days before, across clock changes", () => {
+  const warn = (date) => call("desiredEvents", [ev({ title: "Car tax", kind: "deadline", date })], date)[0].alerts[0];
+  eq(warn("2026-12-10"), 4320);   // winter to winter
+  eq(warn("2027-03-30"), 4260);   // 27 Mar 07:00 GMT to 30 Mar 07:00 BST: an hour shorter
+  eq(warn("2026-10-27"), 4380);   // 24 Oct 07:00 BST to 27 Oct 07:00 GMT: an hour longer
+  eq(warn("2027-03-27"), 4320);   // the change happens that night, after the Saturday 07:00
+  eq(warn("2027-03-28"), 4260);
+});
+
 test("desiredEvents: a timed appointment alerts at 07:00 that day", () => {
   const [d] = desired([ev({ id: "a", title: "Dentist", kind: "appointment", time: "14:00" })]);
   eq([d.title, d.start, d.minutes, d.alerts], ["Dentist", "14:00", 60, [420]]);

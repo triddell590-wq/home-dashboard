@@ -150,10 +150,13 @@ export function mountGoogleCard(grid, isAlive = () => true) {
     list.replaceChildren(...lines.map((l) => el("li", { class: "google-job" },
       el("span", { class: "google-label" }, l.label), el("span", { class: l.bad ? "google-text lz-warn" : "google-text" }, l.text))));
   };
-  const stop = data().watch(GOOGLE_PATH, (next) => {
-    if (!isAlive()) { if (typeof stop === "function") stop(); return; }
+  let stop = null, gone = false;
+  const release = () => { gone = true; if (typeof stop === "function") { const s = stop; stop = null; s(); } };
+  stop = data().watch(GOOGLE_PATH, (next) => {
+    if (!isAlive()) { release(); return; }
     doc = next;
     draw();
   });
-  const tick = setInterval(() => { if (!isAlive()) { clearInterval(tick); if (typeof stop === "function") stop(); } else draw(); }, 60000);
+  if (gone) release();   // the callback ran at once, before watch returned
+  const tick = setInterval(() => { if (!isAlive()) { clearInterval(tick); release(); } else draw(); }, 60000);
 }

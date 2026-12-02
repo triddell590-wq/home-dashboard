@@ -1,5 +1,5 @@
 // apps-script/email.gs: classifies Gmail API thread JSON (read-only). Fakes only; nothing goes online.
-import { test, eq } from "./harness.js";
+import { test, eq, ok } from "./harness.js";
 import { loadGs } from "./gs.js";
 
 const gs = loadGs(["email"]);
@@ -21,6 +21,11 @@ const needs = (t) => call("needsReply", t, nowMs);
 test("email.gs: constants", () => eq(["EMAIL_DAYS", "EMAIL_MAX", "SNIPPET_MAX"].map((k) => gs(k)), [14, 20, 160]));
 
 test("needs a reply: last message from someone else in Primary", () => eq(needs(thread(msg())), true));
+test("the SENT label alone ends it: Tom's last message is a clean inbox message otherwise", () => {
+  eq(needs(thread(msg(), msg({ labels: ["INBOX", "CATEGORY_PERSONAL", "SENT"] }))), false);
+  eq(needs(thread(msg(), msg({ labels: ["INBOX", "CATEGORY_PERSONAL"] }))), true);
+});
+
 test("not when Tom sent last", () => eq(needs(thread(msg(), msg({ labels: ["SENT"], from: "Tom <tom@example.com>" }))), false));
 test("a draft reply doesn't count as answered", () => eq(needs(thread(msg({ from: "Jo <jo@example.com>" }), msg({ labels: ["DRAFT"] }))), true));
 test("not when archived", () => eq(needs(thread(msg({ labels: ["CATEGORY_PERSONAL"] }))), false));
@@ -80,10 +85,24 @@ test("parseFrom", () => {
 test("an item holds no body", () => {
   const m = msg({ subject: "Hi" });
   m.payload.body = { data: "SECRET" };
-  const item = call("emailItem", m);
+  const item = call("emailItem", m, "tom@example.com");
   eq(Object.keys(item).sort(), ["date", "fromAddress", "fromName", "id", "link", "snippet", "subject", "threadId"]);
-  eq(item.link, "https://mail.google.com/mail/u/0/#all/" + m.threadId);
+  eq(item.link, "https://mail.google.com/mail/?authuser=tom%40example.com#all/" + m.threadId);
   eq(item.date, new Date(Number(m.internalDate)).toISOString());
+});
+
+test("without an account the link is a plain #all link, never /u/0", () => {
+  const m = msg();
+  eq(call("emailItem", m).link, "https://mail.google.com/mail/#all/" + m.threadId);
+});
+
+test("a message with a bad internalDate is skipped; the rest of the run carries on", () => {
+  const bad = msg({ labels: ["INBOX", "IMPORTANT", "UNREAD"], subject: "Meet Tuesday" });
+  bad.internalDate = "soon";
+  const good = thread(msg({ subject: "Hello" }));
+  const r = call("summariseEmail", [thread(bad), good], nowMs, "tom@example.com");
+  eq([r.needsReply.length, r.importantUnread.length, r.datesSpotted.length], [1, 0, 0]);
+  ok(r.needsReply[0].link.includes("authuser=tom%40example.com"), "account passed through");
 });
 
 test("a thread found by two searches is listed once", () => {

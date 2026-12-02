@@ -76,10 +76,14 @@ To check: sign in on your Mac, set your name in Settings, and open the app on yo
 - Your email address: Google asks for it along with the others.
 - Triggers: so it can run on a timer.
 
-**Setup.** Claude makes the project at script.google.com, pastes in the files from `apps-script/` and runs `setup()`. You approve the permission screen. Google calls the script unverified because it is your own: choose **Advanced → Go to Home Dashboard (unsafe) → Allow**.
+**Setup.** Use the same Google account that owns the Firebase project and the Gmail you want summarised. With any other account, every call to the database is refused. Claude makes the project at script.google.com, pastes in the files from `apps-script/` and runs `setup()`. To see `appsscript.json` in the editor, open **Project Settings** and tick **Show "appsscript.json" manifest file in editor**, then paste that file in too. `setup()` only creates the calendar and the timers; the first run of each job happens within 15 minutes. You approve the permission screen. Google calls the script unverified because it is your own: choose **Advanced → Go to Home Dashboard (unsafe) → Allow**.
 
 **On your iPhone.** Install the Google Calendar app (the most reliable way to get the alerts), or add your Google account under **Settings → Calendar → Accounts**. Make sure "Home Dashboard" is shown in the calendar list and that notifications are on.
 
 **Optional: the trading timer.** Make a fine-grained GitHub token with **Actions: Read and write** on the `trading-engine` repository only. The existing "cron-job.org reminders" token works if it covers that repository. In the script, open **Project Settings → Script Properties → Add script property**, name it `GITHUB_TOKEN`, paste the token and click **Save**. Once **Settings → Google** in the dashboard shows the timer running, you can delete the trading engine jobs on cron-job.org.
+
+**When the GitHub token expires.** The trading timer then shows "Failed — GitHub answered 401" in **Settings → Google**. Make a new token the same way as above and paste it over the old one in **Project Settings → Script Properties → `GITHUB_TOKEN`**. The next run picks it up.
+
+**Turning it off.** In the script, open **Triggers** (the clock icon) and delete the three triggers, and nothing runs any more. To remove it completely, delete the Apps Script project at script.google.com. The "Home Dashboard" calendar stays until you delete it in Google Calendar.
 
 **Checking it.** Open **Settings → Google** in the dashboard. Each job shows when it last ran and whether it worked.
