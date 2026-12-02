@@ -24,6 +24,8 @@ before(async () => {
     await setDoc(doc(db, `users/${OWNER}/tradingTickers/AAPL`), { ticker: 'AAPL' });
     await setDoc(doc(db, `users/${OWNER}/tradingPicks/2026-11-20`), { day: '2026-11-20' });
     await setDoc(doc(db, `users/${OWNER}/trading/today/x/y`), { a: 1 });
+    await setDoc(doc(db, `users/${OWNER}/email/summary`), { needsReply: [] });
+    await setDoc(doc(db, `users/${OWNER}/google/status`), { mirror: { ok: true } });
   });
 });
 
@@ -126,4 +128,29 @@ test('owner can read and write non-settings collections (lessonDays, events)', a
     await assertSucceeds(setDoc(ref, { a: 1 }));
     await assertSucceeds(getDoc(ref));
   }
+});
+
+test('owner can read email/summary and google/status', async () => {
+  await assertSucceeds(getDoc(doc(asOwner(), `users/${OWNER}/email/summary`)));
+  await assertSucceeds(getDoc(doc(asOwner(), `users/${OWNER}/google/status`)));
+});
+
+test('owner cannot write email/summary', async () => {
+  await assertFails(setDoc(doc(asOwner(), `users/${OWNER}/email/summary`), { needsReply: ['x'] }));
+});
+
+test('owner cannot write or delete google/status', async () => {
+  await assertFails(setDoc(doc(asOwner(), `users/${OWNER}/google/status`), { mirror: { ok: false } }));
+  await assertFails(deleteDoc(doc(asOwner(), `users/${OWNER}/google/status`)));
+});
+
+test('owner can write, read and delete emailDismissed/m1', async () => {
+  const ref = doc(asOwner(), `users/${OWNER}/emailDismissed/m1`);
+  await assertSucceeds(setDoc(ref, { at: 'x' }));
+  await assertSucceeds(getDoc(ref));
+  await assertSucceeds(deleteDoc(ref));
+});
+
+test('another user cannot read email/summary', async () => {
+  await assertFails(getDoc(doc(asIntruder(), `users/${OWNER}/email/summary`)));
 });

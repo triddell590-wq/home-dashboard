@@ -75,6 +75,12 @@ test("FILES lists the entry page, main.js and every vendor file, and every entry
   for (const f of files) ok(fs.existsSync(path.join(root, f === "./" ? "index.html" : f)), `${f} does not exist`);
 });
 
+test("FILES lists no file twice (Cache.addAll rejects duplicates, so the worker would never install)", () => {
+  const { context } = loadWorker();
+  const files = Array.from(context.FILES);
+  eq(files.filter((f, i) => files.indexOf(f) !== i), []);
+});
+
 test("FILES covers every app script, stylesheet and icon", () => {
   const { context } = loadWorker();
   const files = Array.from(context.FILES);

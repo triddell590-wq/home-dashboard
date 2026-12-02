@@ -222,7 +222,13 @@ function itemRow(o, { events, onOpen, overdue = false }) {
 
 // ------------------------------------------------------------------ tab
 
-function mount(container) {
+/** The text a link such as #/calendar?add=… asks the Add box to start with, or null. */
+export function addPrefill(query) {
+  const t = query && query.add;
+  return typeof t === "string" && t.length >= 1 && t.length <= 200 ? t : null;
+}
+
+function mount(container, { query } = {}) {
   container.append(el("h1", { class: "page-title" }, "Calendar"));
   const grid = el("div", { class: "grid cal-grid-page" });
   container.append(grid);
@@ -256,6 +262,8 @@ function mount(container) {
     preview.replaceChildren(form.node);
   };
   box.addEventListener("input", showPreview);
+  const prefill = addPrefill(query);
+  if (prefill) { box.value = prefill; showPreview(); }
   box.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); box.blur(); } });
 
   // ---- item sheet (own container: a change from another device never rebuilds it under the person)

@@ -502,7 +502,7 @@ test("chart helpers show signs by the value as shown", async () => {
 });
 
 test("the Trading, Research and Lab views and chart helpers place text only with textContent", async () => {
-  for (const file of ["../views/trading.js", "../views/research.js", "../views/lab.js", "../trading/charts.js"]) {
+  for (const file of ["../views/trading.js", "../views/research.js", "../views/lab.js", "../trading/charts.js", "../views/email.js"]) {
     const view = await sourceOf(file);
     ok(!/innerHTML/.test(view), `${file} uses innerHTML`);
     ok(!/html\s*:/.test(view), `${file} uses the el html option`);
