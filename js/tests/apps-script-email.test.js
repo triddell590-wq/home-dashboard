@@ -63,6 +63,19 @@ test("dates spotted: subject 'Dentist Tue 9 Dec 2pm' is kept; 'Thanks!' is not; 
   const bulk = thread(msg({ id: "b", subject: "Sale ends Friday", headers: [{ name: "List-Unsubscribe", value: "<x>" }] }));
   eq(call("summariseEmail", [dentist, thanks, bulk], nowMs).datesSpotted.map((x) => x.id), ["d"]);
 });
+test("needs a reply: with a list of people Tom has written to, only those count (case ignored)", () => {
+  const shop = thread(msg({ id: "shop", from: "TradingView <promo@tradingview.com>", subject: "Cyber Monday" }));
+  const friend = thread(msg({ id: "friend", from: "Jo <Jo@Example.com>" }));
+  eq(call("summariseEmail", [shop, friend], nowMs, "", ["jo@example.com"]).needsReply.map((x) => x.id), ["friend"]);
+  eq(call("summariseEmail", [shop, friend], nowMs, "").needsReply.length, 2);   // no list: everyone, as before
+  eq(call("replyCandidates", [shop, friend], nowMs), ["promo@tradingview.com", "jo@example.com"]);
+});
+test("dates spotted: sales and offers never count, even from a normal sender", () => {
+  for (const s of ["Cyber Monday: last call for the year's best offer", "Black Friday deals end Sunday", "20% off until Friday", "Join our webinar on Tuesday", "Limited time: sale ends Mon 7 Dec"]) {
+    eq([s, call("summariseEmail", [thread(msg({ subject: s }))], nowMs).datesSpotted.length], [s, 0]);
+  }
+  eq(call("summariseEmail", [thread(msg({ subject: "Dentist appointment Tue 9 Dec 2pm" }))], nowMs).datesSpotted.length, 1);
+});
 test("dates spotted: skips sent mail and mail older than 14 days", () => {
   const sent = thread(msg({ labels: ["SENT"], subject: "Meet Tuesday" }));
   const old = thread(msg({ daysAgo: 20, subject: "Meet Tuesday" }));

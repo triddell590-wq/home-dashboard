@@ -63,7 +63,7 @@ function fakeEvent(cal, e) {
   return ev;
 }
 
-export function makeFakes({ firestoreDocs = {}, gmailThreads = [], props = {}, calendarEvents = [] } = {}) {
+export function makeFakes({ firestoreDocs = {}, gmailThreads = [], props = {}, calendarEvents = [], sentTo = [] } = {}) {
   const rec = { fetches: [], patches: [], created: [], updated: [], removed: [], gmail: [], triggers: [], github: [], calendarsCreated: [], sleeps: [], lockTries: [], lockReleased: 0 };
   const state = { locked: false, failGet: 0, failPatch: 0, github: [204], pageSize: 0, props: { ...props } };
 
@@ -125,7 +125,12 @@ export function makeFakes({ firestoreDocs = {}, gmailThreads = [], props = {}, c
   const Gmail = strict("Gmail", {
     Users: strict("Gmail.Users", {
       Threads: strict("Gmail.Users.Threads", {
-        list(user, opts) { rec.gmail.push(["list", user, opts]); return { threads: gmailThreads.map((t) => ({ id: t.id })) }; },
+        list(user, opts) {
+          rec.gmail.push(["list", user, opts]);
+          const sent = /^in:sent to:(\S+)$/.exec(opts.q || "");
+          if (sent) return { threads: sentTo.includes(sent[1]) ? [{ id: "sent-" + sent[1] }] : [] };
+          return { threads: gmailThreads.map((t) => ({ id: t.id })) };
+        },
         get(user, id, opts) { rec.gmail.push(["get", user, id, opts]); return gmailThreads.find((t) => t.id === id); },
       }),
     }),

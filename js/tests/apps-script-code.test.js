@@ -103,9 +103,9 @@ const thread = (id, labels, subject = "Hi") => ({
 });
 
 test("emailAt writes email/summary and touches only Threads.list and Threads.get", () => {
-  const fk = load({ gmailThreads: [thread("t1", ["INBOX", "CATEGORY_PERSONAL"]), thread("t2", ["INBOX", "IMPORTANT", "UNREAD"], "Dentist Tue 9 Dec 2pm")] });
+  const fk = load({ gmailThreads: [thread("t1", ["INBOX", "CATEGORY_PERSONAL"]), thread("t2", ["INBOX", "IMPORTANT", "UNREAD"], "Dentist Tue 9 Dec 2pm")], sentTo: ["jo@example.com"] });
   fk.gs("emailAt")(NOW);
-  const lists = fk.rec.gmail.filter((c) => c[0] === "list");
+  const lists = fk.rec.gmail.filter((c) => c[0] === "list" && !/^in:sent/.test(c[2].q));
   eq(lists.map((c) => c[2].q), ["in:inbox category:primary newer_than:14d", "in:inbox is:important is:unread", "in:inbox newer_than:14d -category:promotions -category:social"]);
   eq(lists.every((c) => c[1] === "me" && c[2].maxResults === 50), true);
   const gets = fk.rec.gmail.filter((c) => c[0] === "get");
@@ -235,6 +235,15 @@ test("email links name the running account, read at run time", () => {
   const p = fk.rec.patches.filter((x) => x.url.includes("email/summary")).pop();
   const link = p.body.fields.needsReply.arrayValue.values[0].mapValue.fields.link.stringValue;
   eq(link, "https://mail.google.com/mail/?authuser=tom%40example.com#all/t1");
+});
+
+test("emailAt: a sender Tom has never written to doesn't need a reply (checked with one sent-mail search each)", () => {
+  const fk = load({ gmailThreads: [thread("t1", ["INBOX", "CATEGORY_PERSONAL"])], sentTo: [] });
+  fk.gs("emailAt")(NOW);
+  const sentQs = fk.rec.gmail.filter((c) => c[0] === "list" && /^in:sent/.test(c[2].q));
+  eq(sentQs.map((c) => [c[2].q, c[2].maxResults]), [["in:sent to:jo@example.com", 1]]);
+  const doc = fk.rec.patches.find((p) => p.url.endsWith("/email/summary"));
+  eq(j(gs0({ mapValue: { fields: doc.body.fields } })).needsReply, []);
 });
 
 test("appsscript.json lists exactly the planned scopes, Gmail v1 and Europe/London", () => {

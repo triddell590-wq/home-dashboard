@@ -10,6 +10,8 @@ var OTHER_TABS = ["CATEGORY_SOCIAL", "CATEGORY_PROMOTIONS", "CATEGORY_UPDATES", 
 var BULK_SENDER_RE = /^(no-?reply|do-?not-?reply|notifications?|mailer-daemon|bounce)[^@]*@/i;
 // Only picks candidates; the dashboard's own parser decides what is a real date.
 var DATE_HINT_RE = /\b(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(day|nesday|rsday|urday)?\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b|\b(today|tomorrow)\b|\b\d{1,2}(st|nd|rd|th)\b|\b\d{1,2}[\/.]\d{1,2}\b|\b\d{1,2}(:\d{2}|\.\d{2})?\s?(am|pm)\b|\b(appointment|booking|booked|deadline|due)\b/i;
+// Marketing wording: a "date" in a sale or webinar email is not something for Tom's calendar.
+var PROMO_RE = /\b(sale|sales|offer|offers|deal|deals|discount|discounts|voucher|coupon|black friday|cyber monday|last call|limited time|webinar|newsletter|unsubscribe|free trial|subscribe|save up to)\b|\d+\s?% off/i;
 
 function emHas(m, label) { return (m.labelIds || []).indexOf(label) >= 0; }
 function emHeader(m, name) {
@@ -77,22 +79,40 @@ function emNewestFirst(items) {
   return items.sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).slice(0, EMAIL_MAX);
 }
 
-function summariseEmail(threads, nowMs, account) {
+// The sender addresses (lower case, once each) of threads that would need a reply. Code.gs checks which of
+// them Tom has ever written to, and passes that list back as summariseEmail's `known`.
+function replyCandidates(threads, nowMs) {
+  var out = [];
+  (threads || []).forEach(function (t) {
+    if (!t || !needsReply(t, nowMs)) return;
+    var msgs = emLive(t), a = parseFrom(emHeader(msgs[msgs.length - 1], "From")).address.toLowerCase();
+    if (a && out.indexOf(a) < 0) out.push(a);
+  });
+  return out;
+}
+
+// known: optional list of addresses Tom has written to; when given, only those senders "need a reply", so
+// shops and services that write from a normal address drop out.
+function summariseEmail(threads, nowMs, account, known) {
   var seen = {}, reply = [], unread = [], dates = [];
+  var knownSet = null;
+  if (Array.isArray(known)) { knownSet = {}; known.forEach(function (a) { knownSet[String(a).toLowerCase()] = true; }); }
+  function fromKnown(m) { return !knownSet || !!knownSet[parseFrom(emHeader(m, "From")).address.toLowerCase()]; }
   (threads || []).forEach(function (t) {
     if (!t || seen[t.id]) return;
     seen[t.id] = true;
     var msgs = emLive(t), last = msgs[msgs.length - 1];
     if (!last) return;
     var item;
-    if (needsReply(t, nowMs) && (item = emailItem(last, account))) reply.push(item);
+    if (needsReply(t, nowMs) && fromKnown(last) && (item = emailItem(last, account))) reply.push(item);
     if (emHas(last, "INBOX") && emHas(last, "IMPORTANT")) {
       var fresh = msgs.filter(function (m) { return emHas(m, "UNREAD"); });
       if (fresh.length && (item = emailItem(fresh[fresh.length - 1], account))) unread.push(item);
     }
     var hinted = msgs.filter(function (m) {
       return !emHas(m, "SENT") && !isBulk(m) && nowMs - Number(m.internalDate) <= EMAIL_DAYS * 864e5
-        && DATE_HINT_RE.test(emHeader(m, "Subject") + " " + decodeEntities(m.snippet));
+        && DATE_HINT_RE.test(emHeader(m, "Subject") + " " + decodeEntities(m.snippet))
+        && !PROMO_RE.test(emHeader(m, "Subject") + " " + decodeEntities(m.snippet));
     });
     if (hinted.length && (item = emailItem(hinted[hinted.length - 1], account))) dates.push(item);
   });
