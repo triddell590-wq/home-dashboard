@@ -175,7 +175,12 @@ function emailAt(now) {
       (res.threads || []).forEach(function (t) { if (!seen[t.id]) { seen[t.id] = true; ids.push(t.id); } });
     });
     var threads = ids.map(function (tid) { return Gmail.Users.Threads.get("me", tid, { format: "metadata", metadataHeaders: GB_HEADERS }); });
-    var summary = summariseEmail(threads, now.getTime(), Session.getEffectiveUser().getEmail());
+    // Only people Tom has written to before "need a reply": one sent-mail search per possible sender.
+    var known = replyCandidates(threads, now.getTime()).filter(function (addr) {
+      var res = Gmail.Users.Threads.list("me", { q: "in:sent to:" + addr, maxResults: 1 });
+      return (res.threads || []).length > 0;
+    });
+    var summary = summariseEmail(threads, now.getTime(), Session.getEffectiveUser().getEmail(), known);
     var doc = { updatedAt: now.toISOString() };
     Object.keys(summary).forEach(function (k) { doc[k] = summary[k]; });
     fsPatch("email/summary", doc);
