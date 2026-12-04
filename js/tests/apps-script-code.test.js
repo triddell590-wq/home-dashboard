@@ -230,7 +230,7 @@ test("a failing job still releases the lock", () => {
 
 test("email links name the running account, read at run time", () => {
   const t = { id: "t1", messages: [{ id: "m1", threadId: "t1", labelIds: ["INBOX", "CATEGORY_PERSONAL"], snippet: "Hi", internalDate: String(NOW.getTime() - 3600e3), payload: { headers: [{ name: "From", value: "Jo <jo@example.com>" }, { name: "Subject", value: "Hello" }] } }] };
-  const fk = load({ gmailThreads: [t], props: { CALENDAR_ID: "cal-1" } });
+  const fk = load({ gmailThreads: [t], props: { CALENDAR_ID: "cal-1" }, sentTo: ["jo@example.com"] });
   fk.gs("emailAt")(NOW);
   const p = fk.rec.patches.filter((x) => x.url.includes("email/summary")).pop();
   const link = p.body.fields.needsReply.arrayValue.values[0].mapValue.fields.link.stringValue;
