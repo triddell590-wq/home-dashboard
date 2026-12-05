@@ -169,3 +169,8 @@ test("refreshToken does nothing while the worker isn't ready", async () => {
   await refreshToken({ d, messaging: m, registration: REG, ready: async () => null, vapidKey: "BKey", id: "dev1", permission: "granted", onFail });
   eq(m.calls.getToken.length, 0);
 });
+
+test("the Reminders card says alerts now come from Google Calendar", async () => {
+  const { REMINDERS_MOVED } = await import("../views/calendar.js");
+  eq(REMINDERS_MOVED, "Morning alerts now come from Google Calendar: the Home Dashboard calendar alerts you at 7am on days with something on.");
+});

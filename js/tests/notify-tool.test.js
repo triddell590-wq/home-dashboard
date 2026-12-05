@@ -307,3 +307,10 @@ test("two runs racing to take over a stale claim: only one sends", async () => {
   eq(results.map((r) => r.status).sort(), ["done-already", "sent"]);
   eq(send.calls.length, 2);
 });
+
+test("notify.yml runs only by hand: morning alerts come from Google Calendar now", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const yml = await readFile(new URL("../../.github/workflows/notify.yml", import.meta.url), "utf8");
+  ok(!/^\s*schedule:/m.test(yml), "no schedule");
+  ok(/^\s*workflow_dispatch:/m.test(yml), "still runs by hand");
+});

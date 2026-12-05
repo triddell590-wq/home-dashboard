@@ -7,7 +7,7 @@
 // request to another origin is failed and reported as "went online".
 // On the Calendar it also types "dentist tuesday 2pm" into the Add box and waits for the preview and an enabled Save,
 // and (phone) checks the month headings are single letters; the seeded 80-character title is covered by the sideways
-// scroll check. Settings must say "Reminders aren't set up yet".
+// scroll check. Settings must say morning alerts come from Google Calendar.
 // Also checks, at phone width, that every tap target (sign-in form, each page) is at least 44x44 and that a toast
 // never covers the More sheet; and at both widths that a 40-character unbroken name does not widen the Overview.
 // The trading tabs (Trading, Research, Strategy lab) are seeded from js/tests/fixtures/trading/ with today's New York date:
@@ -219,7 +219,7 @@ async function seed() {
 }
 const ready = {
   calendar: [`(document.querySelector("#page h1") || {}).textContent === "Calendar" && document.querySelector("#page").textContent.includes("Coming up") && document.querySelector("#page").textContent.includes("${"W".repeat(80)}")`, "Calendar content"],
-  settings: [`document.querySelector("#page").textContent.includes("Reminders aren't set up yet") && !!document.querySelector('[data-card="google"]')`, "the Reminders card"],
+  settings: [`document.querySelector("#page").textContent.includes("Morning alerts now come from Google Calendar") && !!document.querySelector('[data-card="google"]')`, "the Reminders card"],
   lessons: [`(document.querySelector("#page h1") || {}).textContent === "Lessons" && !!document.querySelector(".lz-section")`, "Lessons content"],
   trading: [`(document.querySelector("#page h1") || {}).textContent === "Trading" && !!document.querySelector('[data-card="trading_ranking"] tbody tr') && document.querySelector("#page").textContent.includes("${"Q".repeat(80)}") && !!document.querySelector(".card.pick")`, "Trading content"],
   research: [`(document.querySelector("#page h1") || {}).textContent === "Research" && location.hash === "#/research/AAPL" && !!document.querySelector('[data-card="r_news"]') && !!document.querySelector(".chart-box canvas")`, "the AAPL research page and its chart"],

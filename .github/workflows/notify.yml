@@ -1,5 +1,5 @@
-# Morning reminders. cron-job.org starts this every hour on the hour (SETUP.md step 11); GitHub's own
-# schedule is a backup, because it can run hours late. The sender sends at most once per London day.
+# Morning reminders by web push: runs by hand only now. The 07:00 alerts come from Google Calendar
+# (apps-script/), which alerts on every signed-in phone and Mac. The sender sends at most once per London day.
 name: Morning reminders
 
 on:
@@ -9,8 +9,6 @@ on:
         description: "Dry run (print today's reminder, send nothing)"
         type: boolean
         default: false
-  schedule:
-    - cron: "5 * * * *"
 
 permissions:
   contents: read
